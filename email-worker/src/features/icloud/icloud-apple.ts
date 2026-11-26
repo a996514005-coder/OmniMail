@@ -7,6 +7,7 @@ import type {
 
 const ICLOUD_BUILD_NUMBER = '2630Build35'
 const REQUEST_TIMEOUT_MS = 15_000
+const CN_PROXY_HOST = 'apple.auppass.cn'
 export const ICLOUD_CREDENTIAL_ERROR_STATUS = 422
 export const ICLOUD_CREDENTIAL_ERROR_MESSAGE = 'iCloud Cookie 已失效，或账号未开通 iCloud+、没有 Hide My Email 权限。'
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -194,7 +195,13 @@ export class ICloudClient {
     retryable = method === 'GET',
   ): Promise<T> {
     const fullUrl = this.buildUrl(rawUrl)
-    const hostname = new URL(fullUrl).hostname
+    const parsedUrl = new URL(fullUrl)
+    const hostname = parsedUrl.hostname
+    const useCnProxy = this.host === 'icloud.com.cn' && Boolean(CN_PROXY_HOST)
+    const fetchUrl = useCnProxy
+      ? `https://${CN_PROXY_HOST}${parsedUrl.pathname}${parsedUrl.search}`
+      : fullUrl
+
     let lastError: unknown
     const attempts = retryable ? 2 : 1
     for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -207,8 +214,11 @@ export class ICloudClient {
         Referer: `${this.origin()}/`,
         'User-Agent': USER_AGENT,
       })
+      if (useCnProxy) {
+        headers.set('X-Target-Host', hostname)
+      }
       try {
-        const response = await fetch(fullUrl, {
+        const response = await fetch(fetchUrl, {
           method,
           headers,
           body: body === undefined ? undefined : JSON.stringify(body),
